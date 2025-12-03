@@ -1,0 +1,191 @@
+﻿@{
+    ViewData["Title"] = "Tareas con Vue.js";
+}
+
+<h1>Lista de Tareas (CRUD Completo con Vue.js)</h1>
+
+<div id="app">
+    <p v-if="loading" class="text-info">Cargando tareas...</p>
+    <p v-if="error" class="text-danger">Error al cargar las tareas: {{ error }}</p>
+
+    <div class="card mb-4">
+        <div class="card-header bg-primary text-white">Crear Nueva Tarea</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label">Título</label>
+                    <input type="text"
+                           v-model="nuevaTarea.titulo"
+                           class="form-control"
+                           placeholder="Título">
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Descripción</label>
+                    <input type="text"
+                           v-model="nuevaTarea.descripcion"
+                           class="form-control"
+                           placeholder="Descripción (Opcional)">
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="btn btn-success w-100"
+                            @@click="crearTarea"
+                            :disabled="creando || !nuevaTarea.titulo.trim()">
+                        <span v-if="creando">Guardando...</span>
+                        <span v-else>Guardar</span>
+                    </button>
+                </div>
+            </div>
+            <small v-if="errorCreacion" class="text-danger mt-2 d-block">{{ errorCreacion }}</small>
+        </div>
+    </div>
+
+    <p v-if="!loading && tareas.length === 0" class="alert alert-warning">No hay tareas registradas. ¡Crea una!</p>
+
+    <table v-if="!loading && tareas.length > 0" class="table table-striped">
+        <thead>
+            <tr>
+                <th>Título</th>
+                <th>Descripción</th>
+                <th>Completada</th>
+                <th>Fecha de Registro</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr v-for="tarea in tareas" :key="tarea.id">
+                <td>{{ tarea.titulo }}</td>
+                <td>{{ tarea.descripcion }}</td>
+                <td>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               :id="'switch' + tarea.id"
+                               v-model="tarea.estaCompletada"
+                               @@change="cambiarEstado(tarea)">
+                        <label class="form-check-label" :for="'switch' + tarea.id">
+                            <span v-if="tarea.estaCompletada" class="badge bg-success">✅ Completada</span>
+                            <span v-else class="badge bg-warning text-dark">❌ Pendiente</span>
+                        </label>
+                    </div>
+                </td>
+                <td>{{ new Date(tarea.fechaRegistro).toLocaleDateString() }}</td>
+                <td>
+                    <button class="btn btn-sm btn-danger" @@click="eliminarTarea(tarea.id)">
+                        Eliminar
+                    </button>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+    <script>
+        const app = Vue.createApp({
+            data() {
+                return {
+                    tareas: [],
+                    loading: true,
+                    error: null,
+                    // Objeto completo para la nueva tarea (incluye Titulo y Descripcion)
+                    nuevaTarea: {
+                        titulo: '',
+                        descripcion: '',
+                        estaCompletada: false // Por defecto, una tarea nueva está pendiente
+                    },
+                    creando: false,
+                    errorCreacion: null
+                };
+            },
+            mounted() {
+                this.fetchTareas();
+            },
+            methods: {
+                // Leer todas las tareas
+                async fetchTareas() { /* ... (código igual al anterior) ... */
+                    this.loading = true;
+                    this.error = null;
+                    try {
+                        const response = await axios.get('/api/tareas');
+                        this.tareas = response.data;
+                    } catch (err) {
+                        this.error = "No se pudieron obtener los datos de la API.";
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                // Crear una nueva tarea (CREATE)
+                async crearTarea() {
+                    if (!this.nuevaTarea.titulo.trim()) {
+                        this.errorCreacion = "El título es obligatorio.";
+                        return;
+                    }
+
+                    this.creando = true;
+                    this.errorCreacion = null;
+
+                    try {
+                        // Llamada al endpoint POST: /api/tareas
+                        const response = await axios.post('/api/tareas', this.nuevaTarea);
+
+                        // Agregamos la tarea creada a la lista local
+                        this.tareas.push(response.data);
+
+                        // Limpiamos el formulario para la próxima tarea
+                        this.nuevaTarea.titulo = '';
+                        this.nuevaTarea.descripcion = '';
+                        // alert("Tarea creada con éxito!");
+                    } catch (error) {
+                        console.error("Error al crear la tarea:", error);
+                        this.errorCreacion = "Fallo al guardar la tarea en la base de datos. Verifique la conexión.";
+                    } finally {
+                        this.creando = false;
+                    }
+                },
+
+                // Cambiar el estado de la tarea (UPDATE - solo el estado)
+                async cambiarEstado(tarea) {
+                    // Prepara el objeto para enviarlo al servidor (PUT)
+                    const dataToSend = {
+                        id: tarea.id,
+                        titulo: tarea.titulo,
+                        descripcion: tarea.descripcion,
+                        estaCompletada: tarea.estaCompletada, // El nuevo valor
+                        fechaRegistro: tarea.fechaRegistro
+                    };
+
+                    try {
+                        // Aquí necesitaremos un nuevo endpoint API de edición (PUT)
+                        await axios.put(`/api/tareas/${tarea.id}`, dataToSend);
+                        // alert(`Estado de la tarea ${tarea.id} actualizado.`);
+
+                    } catch (error) {
+                        console.error("Error al actualizar el estado:", error);
+                        alert("Error: No se pudo actualizar el estado de la tarea en el servidor.");
+                        // Si falla, revertimos el cambio en el frontend para consistencia.
+                        tarea.estaCompletada = !tarea.estaCompletada;
+                    }
+                },
+
+                // Eliminar una tarea (DELETE)
+                async eliminarTarea(id) { /* ... (código igual al anterior) ... */
+                    if (confirm(`¿Está seguro de eliminar la tarea con ID ${id}?`)) {
+                        try {
+                            await axios.delete(`/api/tareas/${id}`);
+                            this.tareas = this.tareas.filter(t => t.id !== id);
+                            alert(`Tarea ${id} eliminada con éxito.`);
+                        } catch (error) {
+                            alert("Error: No se pudo eliminar la tarea en el servidor.");
+                        }
+                    }
+                }
+            }
+        });
+
+        app.mount('#app');
+    </script>
+}
